@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { capsLockAtivado } from "./estadoCapsLock.js";
 
 function Icone({ nome, tamanho }) {
   const dimensao = tamanho || 21;
@@ -157,8 +158,24 @@ function Alerta({ tipo, children }) {
 
 function CampoSenha(propriedades) {
   const [visivel, definirVisivel] = useState(false);
+  const [capsLock, definirCapsLock] = useState(false);
+  const avisoId = useId();
   const referencia = useRef(null);
-  return <span className="campo-senha"><input {...propriedades} ref={referencia} type={visivel ? "text" : "password"} /><button type="button" className="alternar-senha" aria-label={visivel ? "Ocultar senha" : "Mostrar senha"} aria-pressed={visivel} onClick={function alternar() { definirVisivel(!visivel); referencia.current?.focus(); }}><Icone nome={visivel ? "olho-fechado" : "olho"} tamanho={19} /></button></span>;
+  useEffect(() => {
+    function limpar() { definirCapsLock(false); }
+    window.addEventListener("blur", limpar);
+    return () => window.removeEventListener("blur", limpar);
+  }, []);
+  function teclado(evento, callback) {
+    definirCapsLock(capsLockAtivado(evento));
+    callback?.(evento);
+  }
+  const mostrarAviso = capsLock && !propriedades.disabled;
+  const descricao = [propriedades["aria-describedby"], mostrarAviso ? avisoId : null].filter(Boolean).join(" ") || undefined;
+  return <span className="grupo-campo-senha"><span className="campo-senha"><input {...propriedades} ref={referencia} type={visivel ? "text" : "password"}
+    aria-describedby={descricao} onKeyDown={e => teclado(e, propriedades.onKeyDown)} onKeyUp={e => teclado(e, propriedades.onKeyUp)}
+    onBlur={e => { definirCapsLock(false); propriedades.onBlur?.(e); }} /><button type="button" className="alternar-senha" aria-label={visivel ? "Ocultar senha" : "Mostrar senha"} aria-pressed={visivel} onClick={function alternar() { definirVisivel(!visivel); referencia.current?.focus(); }}><Icone nome={visivel ? "olho-fechado" : "olho"} tamanho={19} /></button></span>
+    <span id={avisoId} className="aviso-caps-lock" role="status" aria-live="polite" aria-atomic="true">{mostrarAviso ? "Caps Lock ativado" : ""}</span></span>;
 }
 
 function lerTemaSalvo() {

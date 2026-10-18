@@ -6671,6 +6671,10 @@ textarea {
 }
 
 /* Refinamento transversal: leitura, feedback e controles em telas pequenas. */
+.grupo-campo-senha { display: block; min-width: 0; }
+.aviso-caps-lock { display: block; color: #795000; font-size: .82rem; line-height: 1.5; margin-top: 5px; }
+.aviso-caps-lock:empty { display: none; }
+:root[data-tema="escuro"] .aviso-caps-lock { color: #f1cb7c; }
 .campo-senha {
   position: relative;
   display: block;
