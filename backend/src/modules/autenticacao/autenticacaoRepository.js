@@ -27,7 +27,7 @@ function criarAutenticacaoRepository(pool) {
   async function buscarSessaoAtivaPorHash(tokenHash) {
     const [registros] = await pool.execute(
       "SELECT s.id AS sessao_id, s.token_hash, s.expira_em, "
-      + "u.id, u.nome, u.email, u.papel, u.ativo, u.criado_em, u.atualizado_em "
+      + "u.id, u.nome, u.email, u.papel, u.ativo, u.criado_em, u.atualizado_em, u.correcao_nome_obrigatoria "
       + "FROM sessoes s INNER JOIN usuarios u ON u.id = s.usuario_id "
       + "WHERE s.token_hash = ? AND s.revogada_em IS NULL "
       + "AND s.usuario_versao=u.versao_sessao AND u.excluido_em IS NULL "
@@ -46,6 +46,7 @@ function criarAutenticacaoRepository(pool) {
       usuario: {
         id: registros[0].id,
         nome: registros[0].nome,
+        ...(Number(registros[0].correcao_nome_obrigatoria) ? { correcaoNomeObrigatoria: true } : {}),
         email: registros[0].email,
         papel: registros[0].papel,
         ativo: registros[0].ativo === 1,

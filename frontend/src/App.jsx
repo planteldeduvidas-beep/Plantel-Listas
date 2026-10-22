@@ -9,6 +9,7 @@ import {
   redefinirSenha
 } from "./api.js";
 const PainelAcervo = lazy(() => import("./PainelAcervo.jsx"));
+const ExigirCorrecaoNome = lazy(() => import('./ExigirCorrecaoNome.jsx'));
 import {CaixaAceiteTermos,aceiteAtual} from './TermosAluno.jsx';
 import AvisoEmail from "./AvisoEmail.jsx";
 import AjudaConta from "./AjudaConta.jsx";
@@ -67,6 +68,12 @@ function Aplicacao() {
   }, []);
 
   useEffect(function aplicarTemaInicial() { aplicarTema(temaInicial); }, [temaInicial]);
+
+  useEffect(() => {
+    function exigirNome(){definirUsuario(atual=>atual?{...atual,correcaoNomeObrigatoria:true}:atual);}
+    window.addEventListener('plantel-correcao-nome',exigirNome);
+    return ()=>window.removeEventListener('plantel-correcao-nome',exigirNome);
+  },[]);
 
   useEffect(function atualizarContaAoVoltar() {
     if (!usuario) return;
@@ -223,6 +230,7 @@ function Aplicacao() {
   if (!usuario && tela === "confirmarCadastro") return <AguardarConfirmacaoCadastro emailAtual={email} mensagemInicial={mensagem || erro} aoVoltar={() => trocarTela("login")} />;
 
   if (usuario && tela !== "redefinir") {
+    if(usuario.correcaoNomeObrigatoria) return <CarregamentoSobDemanda texto="Preparando atualização do nome..."><ExigirCorrecaoNome key={usuario.id} aoSair={encerrarSessao} aoConcluir={definirUsuario}/></CarregamentoSobDemanda>;
     if (retornoInicial.tokenEmail && !emailConcluido) return <ConfirmacaoEmail usuario={usuario} token={retornoInicial.tokenEmail} aoCancelar={() => definirEmailConcluido(true)} aoConcluir={dados => { definirUsuario(dados.usuario); definirEmailConcluido(true); }} />;
     return <CarregamentoSobDemanda key={usuario.id} texto="Preparando seus materiais..."><ExigirFaixaEtariaAluno key={usuario.id} usuario={usuario} aoSair={encerrarSessao}><PainelAcervo usuario={usuario} aoAtualizarUsuario={definirUsuario} aoSair={encerrarSessao} mostrarBoasVindas={entradaRecente} /></ExigirFaixaEtariaAluno></CarregamentoSobDemanda>;
   }

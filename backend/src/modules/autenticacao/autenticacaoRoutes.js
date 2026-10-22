@@ -30,6 +30,7 @@ function criarAutenticacaoRoutes(dependencias) {
   );
   router.post("/logout", autenticar, protegerContraCsrf, controller.sair);
   router.get("/me", autenticar, controller.obterUsuarioAtual);
+  router.post('/nome', autenticar, rateLimiters.emailConta, protegerContraCsrf, controller.corrigirNome);
   router.get('/faixa-etaria', autenticar, controller.obterFaixaEtaria);
   router.get('/perfil', autenticar, controller.obterPerfil);
   router.post('/perfil', autenticar, rateLimiters.emailConta, protegerContraCsrf, controller.atualizarPerfil);

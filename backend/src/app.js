@@ -121,6 +121,7 @@ function registrarModulos(aplicacao, configuracao, logger, dependencias) {
   const usuarioRepository = criarUsuarioRepository(pool);
   const autenticacaoRepository = criarAutenticacaoRepository(pool);
   const auditoriaRepository = criarAuditoriaRepository(pool);
+  const correcaoNomeService = require('./modules/usuarios/correcaoNomeService')({pool,usuarios:usuarioRepository,auditoria:auditoriaRepository,emailProvider,configuracao,logger});
   const faixaEtariaService = require('./modules/autenticacao/faixaEtariaService').criarFaixaEtariaService(pool,auditoriaRepository,usuarioRepository);
   const cadastroPendenteService = criarCadastroPendenteService({repository:criarCadastroPendenteRepository(pool,usuarioRepository,auditoriaRepository),usuarioRepository,emailProvider,configuracao,logger});
   const emailContaService = criarEmailContaService({
@@ -213,12 +214,12 @@ function registrarModulos(aplicacao, configuracao, logger, dependencias) {
   aplicacao.use("/api/uploads",criarUploadRetomavelRoutes({service:uploadRetomavelService,autenticar,limitarInicio:rateLimiters.upload}));
 
   aplicacao.use("/api/autenticacao", criarAutenticacaoRoutes({
-    controller: criarAutenticacaoController(serviceAutenticacao, configuracao, emailContaService, require('./modules/autenticacao/termosService').criarTermosService(pool,auditoriaRepository), faixaEtariaService),
+    controller: criarAutenticacaoController(serviceAutenticacao, configuracao, emailContaService, require('./modules/autenticacao/termosService').criarTermosService(pool,auditoriaRepository), faixaEtariaService, correcaoNomeService),
     autenticar: autenticar,
     rateLimiters: rateLimiters
   }));
   aplicacao.use("/api/usuarios", criarUsuarioRoutes({
-    controller: criarUsuarioController(serviceUsuario,faixaEtariaService,cadastroPendenteService),
+    controller: criarUsuarioController(serviceUsuario,faixaEtariaService,correcaoNomeService,cadastroPendenteService),
     rateLimiters,
     autenticar: autenticar,
     autorizarAdmin: autorizarAdmin

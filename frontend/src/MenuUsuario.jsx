@@ -34,6 +34,7 @@ export default function MenuUsuario({ item, proprio, aoAcao }) {
     };
   }, [aberto]);
   const acoes = [["detalhes", "Detalhes"], ["dados", "Editar dados"], ["senha", "Enviar redefinição de senha"],
+    ["corrigirNome", "Exigir correção do nome e enviar e-mail"],
     ["verificar", "Enviar verificação de e-mail"], ["regularizar", "Solicitar revisão do e-mail"],
     ["estado", item.ativo ? "Bloquear conta" : "Desbloquear conta"], ["excluir", "Excluir conta"]];
   if (item.papel === 'aluno') acoes.splice(2,0,['faixa','Revisar faixa etária']);

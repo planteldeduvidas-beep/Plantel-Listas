@@ -29,6 +29,11 @@ function criarAutenticacaoMiddleware(autenticacaoRepository, configuracao) {
         expiraEm: sessao.expiraEm
       };
       if (req.app.locals.defesaAtiva?.verificar(req, res)) return;
+      const caminho = (req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, '').toLowerCase();
+      const liberadas = { 'GET /api/autenticacao/me': true, 'POST /api/autenticacao/logout': true, 'POST /api/autenticacao/nome': true, 'POST /api/suporte': true };
+      if (req.usuario.correcaoNomeObrigatoria && !liberadas[req.method + ' ' + caminho]) {
+        return next(new AppError('Atualize seu nome e sobrenome para continuar usando o Plantel.',403,'CORRECAO_NOME_OBRIGATORIA'));
+      }
       next();
     } catch (erro) {
       next(erro);

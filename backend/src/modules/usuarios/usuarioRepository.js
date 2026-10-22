@@ -13,6 +13,7 @@ function mapearUsuario(registro) {
   return {
     id: registro.id,
     nome: registro.nome,
+    correcaoNomeObrigatoria: Boolean(Number(registro.correcao_nome_obrigatoria || 0)),
     email: registro.email,
     senhaHash: registro.senha_hash,
     cadastroEmailPendente: Boolean(Number(registro.cadastro_email_pendente || 0)),
@@ -67,7 +68,7 @@ function criarUsuarioRepository(pool) {
 
   async function buscarPorEmail(email) {
     const [registros] = await pool.execute(
-      "SELECT id, nome, email, senha_hash, versao_sessao, papel, ativo, criado_em, atualizado_em, excluido_em "
+      "SELECT id, nome, email, senha_hash, versao_sessao, papel, ativo, criado_em, atualizado_em, excluido_em, correcao_nome_obrigatoria "
       + ", EXISTS(SELECT 1 FROM cadastros_email_pendentes p WHERE p.usuario_id=usuarios.id) AS cadastro_email_pendente FROM usuarios WHERE email = ? LIMIT 1",
       [email]
     );
@@ -77,7 +78,7 @@ function criarUsuarioRepository(pool) {
   async function buscarPorId(usuarioId, executorInformado, bloquear) {
     const executor = executorInformado || pool;
     const [registros] = await executor.execute(
-      "SELECT id, nome, email, senha_hash, versao_sessao, papel, ativo, criado_em, atualizado_em, excluido_em "
+      "SELECT id, nome, email, senha_hash, versao_sessao, papel, ativo, criado_em, atualizado_em, excluido_em, correcao_nome_obrigatoria "
       + ", EXISTS(SELECT 1 FROM cadastros_email_pendentes p WHERE p.usuario_id=usuarios.id) AS cadastro_email_pendente FROM usuarios WHERE id = ? LIMIT 1" + (bloquear ? " FOR UPDATE" : ""),
       [usuarioId]
     );

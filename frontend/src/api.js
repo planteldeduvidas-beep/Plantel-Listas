@@ -95,6 +95,7 @@ async function requisitar(caminho, opcoesInformadas, csrfRenovado = false) {
     );
     erro.codigo = dados && dados.erro ? dados.erro.codigo : caminho.startsWith("/uploads") ? "UPLOAD_RESPOSTA_INVALIDA" : "ERRO_REQUISICAO";
     erro.status = resposta.status;
+    if (erro.codigo === 'CORRECAO_NOME_OBRIGATORIA' && typeof window !== 'undefined') window.dispatchEvent(new Event('plantel-correcao-nome'));
     throw erro;
   }
 
@@ -158,8 +159,10 @@ function obterDetalhesUsuario(id) { return requisitar("/usuarios/" + id); }
 function excluirUsuario(id) { return requisitar("/usuarios/" + id, {method:"DELETE",body:JSON.stringify({confirmar:true})}); }
 function enviarVerificacaoUsuario(id) { return requisitar("/usuarios/" + id + "/verificacao-email",{method:"POST",body:JSON.stringify({})}); }
 function regularizarEmailUsuario(id) { return requisitar("/usuarios/" + id + "/regularizacao-email",{method:"POST",body:JSON.stringify({})}); }
+export function solicitarCorrecaoNome(id) { return requisitar('/usuarios/'+id+'/correcao-nome',{method:'POST',body:JSON.stringify({confirmar:true})}); }
 export function listarCadastrosPendentes(filtros) { return requisitar('/usuarios/cadastros-pendentes?'+new URLSearchParams(filtros)); }
 export function aprovarCadastroPendente(id,email) { return requisitar('/usuarios/cadastros-pendentes/'+id+'/aprovar',{method:'POST',body:JSON.stringify({confirmar:true,email})}); }
+export function corrigirNomeObrigatorio(nome) { return requisitar('/autenticacao/nome',{method:'POST',body:JSON.stringify({nome})}); }
 export function solicitarConfirmacaoEmailEmLote() { return requisitar("/usuarios/solicitar-confirmacao-email",{method:"POST",body:JSON.stringify({confirmar:true})}); }
 function salvarAcessosProfessor(id, categoriaIds, disciplinaIds) { return requisitar("/permissoes/professores/" + id, { method: "PUT", body: JSON.stringify({ categoriaIds: categoriaIds, disciplinaIds: disciplinaIds }) }); }
 function listarDisciplinasDosProfessores() { return requisitar("/permissoes/disciplinas", { method: "GET" }); }

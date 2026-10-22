@@ -21,6 +21,9 @@ test("confirmacao e recuperacao entregam um unico destinatario e suporte usa rep
   assert.deepEqual(mensagens[1].to,{address:"aluno@proton.me"});
   assert.deepEqual(mensagens[2].to,{address:"equipe@example.com"});
   assert.deepEqual(mensagens[2].replyTo,{address:"aluno@icloud.com"});
+  await provider.enviarCorrecaoNome({destinatario:'aluno@outlook.com',link:'https://plantel.example/'});
+  assert.deepEqual(mensagens[3].to,{address:'aluno@outlook.com'});
+  assert.match(mensagens[3].text,/popup/); assert.match(mensagens[3].text,/Não é necessário alterar sua senha/);
 });
 
 test("mantem envio indisponivel quando o SMTP esta incompleto", async function testarSmtpIncompleto() {

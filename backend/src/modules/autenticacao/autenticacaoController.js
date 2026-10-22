@@ -3,7 +3,7 @@ const {
   limparCookieDeSessao
 } = require("../../shared/utils/cookies");
 
-function criarAutenticacaoController(service, configuracao, emailContaService, termosService, faixaEtariaService) {
+function criarAutenticacaoController(service, configuracao, emailContaService, termosService, faixaEtariaService, correcaoNomeService) {
   async function cadastrar(req, res) {
     res.status(201).json(await service.cadastrar(req.body));
   }
@@ -36,6 +36,7 @@ function criarAutenticacaoController(service, configuracao, emailContaService, t
   }
 
   return {
+    corrigirNome: async (req,res) => res.json(await correcaoNomeService.corrigir(req.usuario,req.body)),
     obterPerfil: async (req,res) => res.json(await faixaEtariaService.obterPerfil(req.usuario)),
     atualizarPerfil: async (req,res) => res.json(await faixaEtariaService.atualizarPerfil(req.usuario,req.body)),
     obterFaixaEtaria: async (req,res) => res.json(await faixaEtariaService.obter(req.usuario)),

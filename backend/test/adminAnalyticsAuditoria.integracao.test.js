@@ -114,6 +114,70 @@ test('aprovacao administrativa faz rollback se auditoria falhar e nao sobrescrev
   assert.equal(Number((await usuarios.buscarPorEmail(p.email)).id),id);assert.ok(await repo.buscar(p.email));
 });
 
+test('correcao de nome e individual, obrigatoria no backend, liberavel sem mudar credenciais ou idade',async()=>{
+  await usuario('admin-nome@example.com','admin');
+  const id=await usuario('aluno-nome@example.com','aluno');
+  await usuario('prof-nome@example.com','professor');
+  await pool.execute("UPDATE usuarios SET nome='Nome Indefinido',faixa_etaria_declarada='12_17' WHERE id=?",[id]);
+  const [[antes]]=await pool.execute('SELECT senha_hash,papel,ativo,faixa_etaria_declarada FROM usuarios WHERE id=?',[id]);
+  const admin=await sessao('admin-nome@example.com'),aluno=await sessao('aluno-nome@example.com'),prof=await sessao('prof-nome@example.com');
+  const rota='/api/usuarios/'+id+'/correcao-nome';
+  assert.equal((await aluno.agente.get('/api/autenticacao/perfil')).status,200);
+  assert.equal((await request(aplicacao).post(rota).send({confirmar:true})).status,401);
+  assert.equal((await prof.agente.post(rota).set('X-CSRF-Token',prof.csrf).send({confirmar:true})).status,403);
+  assert.equal((await admin.agente.post(rota).send({confirmar:true})).status,403);
+  assert.equal((await admin.agente.post(rota).set('X-CSRF-Token',admin.csrf).send({})).status,400);
+  const marcado=await admin.agente.post(rota).set('X-CSRF-Token',admin.csrf).send({confirmar:true});
+  assert.equal(marcado.status,200,JSON.stringify(marcado.body)); assert.equal(marcado.body.emailEnviado,true);
+  assert.equal(emailTeste.obterMensagens().filter(m=>m.tipo==='correcaoNome').length,1);
+  assert.equal(emailTeste.obterMensagens().find(m=>m.tipo==='correcaoNome').destinatario,'aluno-nome@example.com');
+  assert.equal((await aluno.agente.get('/api/autenticacao/me')).body.usuario.correcaoNomeObrigatoria,true);
+  for(const path of ['/api/acervo','/api/acervo/materiais/1/conteudo','/api/estrutura-acervo','/api/autenticacao/perfil','/api/usuarios']){
+    const r=await aluno.agente.get(path); assert.equal(r.status,403,path);assert.equal(r.body.erro.codigo,'CORRECAO_NOME_OBRIGATORIA');
+  }
+  const novamente=await sessao('aluno-nome@example.com');
+  assert.equal((await novamente.agente.post('/api/autenticacao/logout').set('X-CSRF-Token',novamente.csrf)).status,204);
+  assert.equal((await aluno.agente.post('/api/autenticacao/nome').send({nome:'João da Silva'})).status,403);
+  for(const corpo of [{nome:'João'},{nome:'Nome Indefinido'},{nome:'João Silva',usuarioId:1}]) assert.equal((await aluno.agente.post('/api/autenticacao/nome').set('X-CSRF-Token',aluno.csrf).send(corpo)).status,400);
+  const corrigido=await aluno.agente.post('/api/autenticacao/nome').set('X-CSRF-Token',aluno.csrf).send({nome:'João da Silva'});
+  assert.equal(corrigido.status,200,JSON.stringify(corrigido.body));
+  const perfil=await aluno.agente.get('/api/autenticacao/perfil'); assert.equal(perfil.status,200);assert.equal(perfil.body.nome,'João da Silva');
+  const [[depois]]=await pool.execute('SELECT senha_hash,papel,ativo,faixa_etaria_declarada FROM usuarios WHERE id=?',[id]); assert.deepEqual(depois,antes);
+  assert.notEqual((await aluno.agente.get('/api/autenticacao/me')).body.usuario.correcaoNomeObrigatoria,true);
+  assert.equal((await admin.agente.post(rota).set('X-CSRF-Token',admin.csrf).send({confirmar:true})).status,429);
+});
+
+test('correcao obrigatoria suporta professor/admin e falha SMTP nao disfarca nem remove a obrigacao',async()=>{
+  await usuario('admin-envio-nome@example.com','admin');
+  const id=await usuario('prof-envio-nome@example.com','professor');
+  const adminAlvo=await usuario('admin-alvo-nome@example.com','admin');
+  emailTeste.enviarCorrecaoNome=async()=>{throw Error('SMTP segredo QA');};
+  const admin=await sessao('admin-envio-nome@example.com');
+  for(const [alvo,email] of [[id,'prof-envio-nome@example.com'],[adminAlvo,'admin-alvo-nome@example.com']]){
+    const r=await admin.agente.post('/api/usuarios/'+alvo+'/correcao-nome').set('X-CSRF-Token',admin.csrf).send({confirmar:true});
+    assert.equal(r.status,200);assert.equal(r.body.emailEnviado,false);assert.match(r.body.mensagem,/popup/);assert.equal(JSON.stringify(r.body).includes('segredo'),false);
+    const alvoSessao=await sessao(email);
+    assert.equal((await alvoSessao.agente.get('/api/analytics')).body.erro.codigo,'CORRECAO_NOME_OBRIGATORIA');
+    assert.equal((await alvoSessao.agente.post('/api/autenticacao/nome').set('X-CSRF-Token',alvoSessao.csrf).send({nome:'Pessoa Corrigida'})).status,200);
+  }
+  assert.equal((await admin.agente.post('/api/usuarios/99999999/correcao-nome').set('X-CSRF-Token',admin.csrf).send({confirmar:true})).status,404);
+});
+
+test('auditoria falha desfaz marcacao e correcao; pedidos concorrentes enviam somente uma orientacao',async()=>{
+  const adminId=await usuario('admin-transacao-nome@example.com','admin');
+  const id=await usuario('aluno-transacao-nome@example.com','aluno');
+  const usuarios=require('../src/modules/usuarios/usuarioRepository')(pool);
+  const falho=require('../src/modules/usuarios/correcaoNomeService')({pool,usuarios,auditoria:{registrar:async()=>{throw Error('auditoria QA');}},emailProvider:emailTeste,configuracao,logger:pino({level:'silent'})});
+  await assert.rejects(falho.solicitar({id:adminId,papel:'admin'},id,{confirmar:true}),/auditoria QA/);
+  assert.equal((await usuarios.buscarPorId(id)).correcaoNomeObrigatoria,false); assert.equal(emailTeste.obterMensagens().length,0);
+  const admin=await sessao('admin-transacao-nome@example.com');
+  const resultados=await Promise.all([1,2].map(()=>admin.agente.post('/api/usuarios/'+id+'/correcao-nome').set('X-CSRF-Token',admin.csrf).send({confirmar:true})));
+  assert.deepEqual(resultados.map(r=>r.status).sort(),[200,429]);assert.equal(emailTeste.obterMensagens().length,1);
+  const antes=await usuarios.buscarPorId(id);
+  await assert.rejects(falho.corrigir({id,papel:'aluno'},{nome:'Nome Corrigido'}),/auditoria QA/);
+  const depois=await usuarios.buscarPorId(id);assert.equal(depois.nome,antes.nome);assert.equal(depois.correcaoNomeObrigatoria,true);
+});
+
 test("aceite de alunos existentes preserva acesso, isola papeis e e idempotente e transacional", async () => {
   const id=await usuario('aluno-termos@example.com','aluno');
   await usuario('prof-termos@example.com','professor'); await usuario('admin-termos@example.com','admin');

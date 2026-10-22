@@ -14,7 +14,8 @@ function criarEmailProviderNaoConfigurado(logger) {
     enviarRecuperacaoSenha: informarPendencia,
     enviarConfirmacaoEmail: informarPendencia,
     enviarAlertaSeguranca: informarPendencia,
-    enviarSuporte: informarPendencia
+    enviarSuporte: informarPendencia,
+    enviarCorrecaoNome: informarPendencia
   };
 }
 
@@ -44,8 +45,8 @@ function criarEmailProviderSmtp(configuracao) {
     disableUrlAccess: true
   });
 
-  async function enviarMensagem(mensagem) {
-    try { return await transportador.sendMail(mensagem); }
+  async function enviarMensagem(mensagem, linkAcao) {
+    try { return await transportador.sendMail(require('./assinaturaEmail')(mensagem,linkAcao)); }
     catch(erro) {
       // Classificar somente a resposta explicita do SMTP. Rejeicoes posteriores
       // por devolucao de e-mail nao podem ser inferidas aqui.
@@ -55,6 +56,16 @@ function criarEmailProviderSmtp(configuracao) {
   }
 
   return {
+    enviarCorrecaoNome: async function enviarCorrecaoNome(dados) {
+      await enviarMensagem({from:configuracao.remetente,to:{address:dados.destinatario},subject:'Atualize seu nome - Plantel Listas',text:[
+        'A equipe do Plantel solicita que você atualize o nome da sua conta.',
+        'Use seu nome e pelo menos um sobrenome. Não use nomes ofensivos, expressões sexuais ou apelidos inadequados.',
+        'Entre na sua conta pelo endereço oficial abaixo. Um popup orientará a atualização obrigatória antes de continuar usando a plataforma.',
+        dados.link,
+        'Não é necessário alterar sua senha. Seus materiais, histórico e permissões serão preservados.',
+        'Se precisar de ajuda, procure o Suporte do Plantel. Nunca envie sua senha ou códigos de acesso.'
+      ].join('\n\n')});
+    },
     enviarConfirmacaoEmail: async function enviarConfirmacao(dados) {
       await enviarMensagem({
         from: configuracao.remetente,
@@ -67,7 +78,7 @@ function criarEmailProviderSmtp(configuracao) {
           dados.cadastro ? "Depois da confirmação, entre usando o e-mail e a senha que escolheu no cadastro. Não responda este e-mail com sua senha." : "Seu e-mail atual continua valido ate a confirmacao.",
           "Se voce nao fez esta solicitacao, ignore esta mensagem. Nunca compartilhe este link."
         ].join("\n\n")
-      });
+      }, dados.link);
     },
     enviarRecuperacaoSenha: async function enviarRecuperacao(dados) {
       await enviarMensagem({
@@ -82,7 +93,7 @@ function criarEmailProviderSmtp(configuracao) {
           "",
           "Se voce nao fez esta solicitacao, ignore esta mensagem."
         ].join("\n")
-      });
+      }, dados.link);
     },
     enviarSuporte: async function enviarSuporte(dados) {
       await enviarMensagem({
@@ -124,6 +135,7 @@ function criarEmailProviderFake() {
   const mensagens = [];
 
   return {
+    enviarCorrecaoNome: async dados => { mensagens.push(Object.assign({tipo:'correcaoNome'},dados)); },
     enviarConfirmacaoEmail: async function armazenarConfirmacao(dados) {
       mensagens.push(Object.assign({ tipo: "confirmacaoEmail" }, dados));
     },

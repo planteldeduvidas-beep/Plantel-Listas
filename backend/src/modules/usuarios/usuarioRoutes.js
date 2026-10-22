@@ -14,6 +14,7 @@ function criarUsuarioRoutes(dependencias) {
   router.get("/", controller.listar);
   router.get('/cadastros-pendentes', dependencias.rateLimiters.emailConta, controller.listarCadastrosPendentes);
   router.post('/cadastros-pendentes/:cadastroId/aprovar', dependencias.rateLimiters.emailConta, protegerContraCsrf, controller.aprovarCadastroPendente);
+  router.post('/:usuarioId/correcao-nome', dependencias.rateLimiters.emailConta, protegerContraCsrf, controller.solicitarCorrecaoNome);
   router.post("/solicitar-confirmacao-email", dependencias.rateLimiters.emailConta, protegerContraCsrf, controller.solicitarConfirmacaoEmLote);
   router.get("/:usuarioId", controller.detalhes);
   router.get('/:usuarioId/faixa-etaria', controller.obterFaixaEtaria);
