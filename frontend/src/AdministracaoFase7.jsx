@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import MenuUsuario from "./MenuUsuario.jsx";
+import CadastrosPendentesAdmin from './CadastrosPendentesAdmin.jsx';
 import FiltrosUsuarios from "./FiltrosUsuarios.jsx";
 import CorrecaoFaixaEtariaAdmin from './CorrecaoFaixaEtariaAdmin.jsx';
 import { createPortal } from "react-dom";
@@ -268,6 +269,7 @@ function AdministracaoFase7({ usuario, area, aoMensagem, aoErro }) {
     <section className="administracao-fase7">
       {alunoFaixa && createPortal(<CorrecaoFaixaEtariaAdmin aluno={alunoFaixa} aoFechar={() => definirAlunoFaixa(null)} aoConcluir={mensagem => { definirAlunoFaixa(null); aoMensagem(mensagem); }} />,document.body)}
       {carregando && <Esqueleto linhas={4} texto="Atualizando informações..." />}
+      {area === 'usuarios' && <CadastrosPendentesAdmin aoMensagem={aoMensagem} aoErro={aoErro} aoAprovar={()=>carregarUsuarios()} />}
 
       {area === "usuarios" && <section className="bloco-admin painel-conteudo">
         <div className="cabecalho-bloco"><div><h2>Contas cadastradas</h2><p>Busque uma pessoa ou ajuste seu acesso.</p></div><button type="button" className="botao-principal" onClick={function abrir() { definirNovoAberto(!novoAberto); }}><Icone nome={novoAberto ? "fechar" : "mais"} />{novoAberto ? "Fechar formulário" : "Novo usuário"}</button></div>

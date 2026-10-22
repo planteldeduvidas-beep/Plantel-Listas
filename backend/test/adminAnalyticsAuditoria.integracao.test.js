@@ -17,6 +17,7 @@ const configuracao = Object.assign({}, base, {
 const pool = criarPool(configuracao.banco);
 const senha = "Senha-admin-fase-7-123";
 let aplicacao;
+let emailTeste;
 
 async function limpar() {
   await pool.execute("DELETE FROM cadastros_publicos_pendentes");
@@ -57,10 +58,61 @@ async function sessao(email) {
 
 test.beforeEach(async function preparar() {
   await limpar();
-  aplicacao = criarAplicacao(configuracao, pino({ level: "silent" }), { pool: pool, emailProvider: criarEmailProviderFake() });
+  emailTeste = criarEmailProviderFake();
+  aplicacao = criarAplicacao(configuracao, pino({ level: "silent" }), { pool: pool, emailProvider: emailTeste });
 });
 
 test.after(async function encerrar() { await limpar(); await pool.end(); });
+
+async function pendenciaPublica(email='aluno-pendente@gmail.com') {
+  const agente=request.agent(aplicacao),csrf=(await agente.get('/api/autenticacao/csrf')).body.csrfToken;
+  const r=await agente.post('/api/autenticacao/cadastro').set('X-CSRF-Token',csrf).send({nome:'Pessoa Pendente',email,senha,faixaEtaria:'12_17',aceiteTermos:{aceito:true,...require('../../shared/documentosLegais.json')}});
+  assert.equal(r.status,201,JSON.stringify(r.body));
+  const [[p]]=await pool.execute('SELECT * FROM cadastros_publicos_pendentes WHERE email=?',[email]);
+  return {p,agente,csrf};
+}
+
+test('admin lista e aprova pendente individualmente sem email preservando senha idade aceite e auditoria',async()=>{
+  const adminId=await usuario('admin-aprova@example.com','admin');await usuario('prof-aprova@example.com','professor');
+  const admin=await sessao('admin-aprova@example.com'),prof=await sessao('prof-aprova@example.com');
+  const {p,agente,csrf}=await pendenciaPublica();await pendenciaPublica('outro-pendente@gmail.com');
+  const rota='/api/usuarios/cadastros-pendentes',aprovar=rota+'/'+p.id+'/aprovar';
+  assert.equal((await request(aplicacao).get(rota)).status,401);
+  assert.equal((await prof.agente.get(rota)).status,403);
+  assert.equal((await prof.agente.post(aprovar).set('X-CSRF-Token',prof.csrf).send({confirmar:true,email:p.email})).status,403);
+  const lista=await admin.agente.get(rota+'?limite=1');assert.equal(lista.status,200,JSON.stringify(lista.body));assert.equal(lista.body.paginacao.total,2);assert.equal(lista.body.cadastros.length,1);assert.equal(lista.body.paginacao.totalPaginas,2);
+  assert.equal((await admin.agente.get(rota+'?pagina=2&limite=1')).body.cadastros.length,1);
+  assert.equal((await admin.agente.get(rota+'?busca=aluno-pendente')).body.paginacao.total,1);
+  assert.equal(JSON.stringify(lista.body).includes(p.senha_hash),false);assert.equal(JSON.stringify(lista.body).includes(p.token_hash),false);
+  assert.equal((await admin.agente.get(rota+'?limite=101')).status,400);
+  assert.equal((await admin.agente.post(aprovar).send({confirmar:true,email:p.email})).status,403);
+  assert.equal((await admin.agente.post(aprovar).set('X-CSRF-Token',admin.csrf).send({email:p.email})).status,400);
+  assert.equal((await admin.agente.post(aprovar).set('X-CSRF-Token',admin.csrf).send({confirmar:true,email:'diferente@gmail.com'})).status,409);
+  const numeroMensagens=emailTeste.obterMensagens().length;
+  const respostas=await Promise.all([1,2].map(()=>admin.agente.post(aprovar).set('X-CSRF-Token',admin.csrf).send({confirmar:true,email:p.email})));
+  assert.deepEqual(respostas.map(r=>r.status).sort(),[200,400]);
+  assert.equal(emailTeste.obterMensagens().length,numeroMensagens);
+  const [[conta]]=await pool.execute('SELECT * FROM usuarios WHERE email=?',[p.email]);
+  assert.equal(conta.senha_hash,p.senha_hash);assert.equal(conta.papel,'aluno');assert.equal(conta.faixa_etaria_declarada,'12_17');assert.ok(conta.email_confirmado_em);
+  const [[aceite]]=await pool.execute('SELECT * FROM aceites_termos_alunos WHERE usuario_id=?',[conta.id]);assert.equal(aceite.termos_versao,p.termos_versao);assert.equal(+aceite.aceito_em,+p.termos_aceitos_em);
+  const [[evento]]=await pool.execute("SELECT * FROM auditoria_geral WHERE acao='cadastro_aprovado_admin'");assert.equal(Number(evento.ator_usuario_id),adminId);assert.equal(Number(evento.entidade_id),Number(conta.id));assert.ok(evento.criado_em);
+  assert.equal((await admin.agente.get(rota)).body.paginacao.total,1);
+  await sessao(p.email);
+  const token=new URL(emailTeste.obterMensagens()[0].link).searchParams.get('tokenEmail');
+  assert.equal((await agente.post('/api/autenticacao/cadastro/email/confirmar').set('X-CSRF-Token',csrf).send({token})).status,400);
+});
+
+test('aprovacao administrativa faz rollback se auditoria falhar e nao sobrescreve conta existente',async()=>{
+  const adminId=await usuario('admin-falha-aprova@example.com','admin');const {p}=await pendenciaPublica();
+  const usuarios=require('../src/modules/usuarios/usuarioRepository')(pool);
+  const repo=require('../src/modules/autenticacao/cadastroPendenteRepository')(pool,usuarios,{registrar:async()=>{throw Error('auditoria QA indisponivel');}});
+  await assert.rejects(repo.confirmar(null,{id:p.id,email:p.email,atorId:adminId}),/auditoria QA/);
+  assert.equal(await usuarios.buscarPorEmail(p.email),null);
+  assert.equal((await repo.buscar(p.email)).id,p.id);
+  const id=await usuario(p.email,'aluno');
+  await assert.rejects(repo.confirmar(null,{id:p.id,email:p.email,atorId:adminId}),e=>e.codigo==='EMAIL_JA_CADASTRADO'||e.code==='EMAIL_JA_CADASTRADO');
+  assert.equal(Number((await usuarios.buscarPorEmail(p.email)).id),id);assert.ok(await repo.buscar(p.email));
+});
 
 test("aceite de alunos existentes preserva acesso, isola papeis e e idempotente e transacional", async () => {
   const id=await usuario('aluno-termos@example.com','aluno');

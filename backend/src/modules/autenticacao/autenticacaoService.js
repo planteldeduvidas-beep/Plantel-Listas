@@ -108,6 +108,7 @@ function criarAutenticacaoService(dependencias) {
       });
     } catch (erro) {
       await autenticacaoRepository.invalidarRecuperacao(recuperacaoId);
+      dependencias.logger?.warn({err:require('../../shared/config/logger').serializarErroSeguro(erro),usuarioId:usuario.id},'Falha no envio de recuperação de senha');
     }
 
     return { mensagem: MENSAGEM_RECUPERACAO_NEUTRA };

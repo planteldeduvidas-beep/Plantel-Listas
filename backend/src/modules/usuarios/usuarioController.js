@@ -1,4 +1,4 @@
-function criarUsuarioController(service, faixaEtariaService) {
+function criarUsuarioController(service, faixaEtariaService, cadastroPendenteService) {
   async function listar(req, res) {
     res.status(200).json(await service.listarUsuarios(req.query));
   }
@@ -26,6 +26,8 @@ function criarUsuarioController(service, faixaEtariaService) {
   }
 
   return {
+    listarCadastrosPendentes: async (req,res) => res.json(await cadastroPendenteService.listarParaAdmin(req.usuario,req.query)),
+    aprovarCadastroPendente: async (req,res) => res.json(await cadastroPendenteService.aprovarComoAdmin(req.usuario,req.params.cadastroId,req.body)),
     solicitarConfirmacaoEmLote: async (req,res) => res.json(await service.solicitarConfirmacaoEmLote(req.usuario,req.body)),
     obterFaixaEtaria: async (req,res) => res.json(await faixaEtariaService.obterParaAdmin(req.usuario,req.params.usuarioId)),
     corrigirFaixaEtaria: async (req,res) => res.json(await faixaEtariaService.corrigirComoAdmin(req.usuario,req.params.usuarioId,req.body)),

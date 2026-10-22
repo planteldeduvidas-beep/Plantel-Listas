@@ -37,15 +37,24 @@ function criarCadastroPendenteRepository(pool, usuarios, auditoria) {
     // Nao cancelar um token mais recente emitido por outra requisicao.
     await pool.execute("UPDATE cadastros_publicos_pendentes SET token_hash=NULL,expira_em=NULL WHERE token_hash=?",[hash]);
   }
-  async function confirmar(hash) {
+  async function listar({pagina,limite,busca}) {
+    const termo='%'+busca.replace(/[!%_]/g,'!$&')+'%';
+    const onde=" WHERE nome LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!' OR email_destino LIKE ? ESCAPE '!'";
+    const params=[termo,termo,termo];
+    const [[total]]=await pool.execute('SELECT COUNT(*) total FROM cadastros_publicos_pendentes'+onde,params);
+    const [itens]=await pool.query('SELECT id,nome,email,email_destino AS emailDestino,criado_em AS criadoEm,enviado_em AS enviadoEm FROM cadastros_publicos_pendentes'+onde+' ORDER BY criado_em DESC,id DESC LIMIT ? OFFSET ?',[...params,limite,(pagina-1)*limite]);
+    return {cadastros:itens,paginacao:{pagina,limite,total:Number(total.total),totalPaginas:Math.max(1,Math.ceil(total.total/limite))}};
+  }
+  async function confirmar(hash, aprovacao = null) {
     return transacionar(async c => {
-      const [[alvo]] = await c.execute("SELECT email_destino FROM cadastros_publicos_pendentes WHERE token_hash=?",[hash]);
+      const [[alvo]] = await c.execute('SELECT email_destino FROM cadastros_publicos_pendentes WHERE '+(aprovacao?'id=?':'token_hash=?'),[aprovacao?aprovacao.id:hash]);
       if (!alvo) throw invalido();
       // Mesma ordem da criacao: trava do email antes da pendencia.
       await c.execute("INSERT INTO usuarios_email_travas(email) VALUES (?) ON DUPLICATE KEY UPDATE email=VALUES(email)",[alvo.email_destino]);
-      const [r] = await c.execute("SELECT * FROM cadastros_publicos_pendentes WHERE token_hash=? AND expira_em>CURRENT_TIMESTAMP(3) FOR UPDATE",[hash]);
+      const [r] = await c.execute('SELECT * FROM cadastros_publicos_pendentes WHERE '+(aprovacao?'id=?':'token_hash=? AND expira_em>CURRENT_TIMESTAMP(3)')+' FOR UPDATE',[aprovacao?aprovacao.id:hash]);
       if (!r[0] || r[0].email_destino !== alvo.email_destino) throw invalido();
       const p = r[0];
+      if(aprovacao && p.email_destino!==aprovacao.email) throw new AppError('O endereço deste cadastro mudou. Atualize a lista antes de aprovar.',409,'CADASTRO_ALTERADO');
       const usuario = await usuarios.criar(p.nome,p.email_destino.trim().toLowerCase(),p.senha_hash,"aluno",c);
       await c.execute("UPDATE usuarios SET email_confirmado_em=CURRENT_TIMESTAMP(3) WHERE id=?",[usuario.id]);
       // Cadastros pendentes antigos continuam confirmáveis, sem inventar uma idade.
@@ -55,11 +64,11 @@ function criarCadastroPendenteRepository(pool, usuarios, auditoria) {
         await c.execute("INSERT INTO aceites_termos_alunos(usuario_id,termos_versao,privacidade_versao,aceito_em,origem) SELECT ?,termos_versao,privacidade_versao,termos_aceitos_em,'cadastro' FROM cadastros_publicos_pendentes WHERE id=?",[usuario.id,p.id]);
         await auditoria.registrar({atorUsuarioId:usuario.id,acao:'termos_aceitos',entidade:'usuario',entidadeId:usuario.id,contexto:{termos:p.termos_versao,privacidade:p.privacidade_versao,origem:'cadastro'}},c);
       }
-      await auditoria.registrar({atorUsuarioId:usuario.id,acao:"email_confirmado",entidade:"usuario",entidadeId:usuario.id,contexto:{cadastroPublico:true}},c);
+      await auditoria.registrar({atorUsuarioId:aprovacao?aprovacao.atorId:usuario.id,acao:aprovacao?'cadastro_aprovado_admin':'email_confirmado',entidade:'usuario',entidadeId:usuario.id,contexto:{cadastroPublico:true,origem:aprovacao?'aprovacao_administrativa':'link_email',cadastroPendenteId:p.id}},c);
       await c.execute("DELETE FROM cadastros_publicos_pendentes WHERE id=?",[p.id]);
       return usuario;
     });
   }
-  return {criar,buscar,preparar,cancelar,confirmar};
+  return {criar,buscar,preparar,cancelar,confirmar,listar};
 }
 module.exports = criarCadastroPendenteRepository;

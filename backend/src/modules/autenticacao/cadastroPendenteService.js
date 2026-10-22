@@ -7,13 +7,13 @@ function criarCadastroPendenteService({repository,usuarioRepository,emailProvide
   async function enviar(p,email) {
     const token = gerarTokenAleatorio(), hash = gerarHashDoToken(token);
     await repository.preparar(p,email,hash);
-    try { await emailProvider.enviarConfirmacaoEmail({destinatario:email,alteracao:false,link:configuracao.frontendUrl+"/?tokenEmail="+encodeURIComponent(token)+"&cadastroEmail=1"}); }
+    try { await emailProvider.enviarConfirmacaoEmail({destinatario:email,cadastro:true,alteracao:false,link:configuracao.frontendUrl+"/?tokenEmail="+encodeURIComponent(token)+"&cadastroEmail=1"}); }
     catch(e) {
       await repository.cancelar(hash).catch(f=>logger.warn({err:serializarErroSeguro(f)},"Falha ao cancelar token do cadastro"));
       logger.warn({err:serializarErroSeguro(e)},"Falha ao enviar confirmacao do cadastro");
       throw new AppError("Não conseguimos enviar agora. Seu cadastro pendente foi salvo. Aguarde um minuto e tente reenviar.",503,"ENVIO_EMAIL_INDISPONIVEL");
     }
-    return {mensagem:"Enviamos o link. Confira a caixa de entrada, Spam ou Lixo eletrônico e Promoções. O link vale por 1 hora; apenas o mais recente funciona."};
+    return {mensagem:"Link encaminhado ao servidor de e-mail; isso não garante entrega. Confira a caixa de entrada, Spam ou Lixo eletrônico e Promoções. Se não chegar, procure o suporte. O link vale por 1 hora; apenas o mais recente funciona."};
   }
   async function cadastrar(corpo) {
     exigirObjeto(corpo);
@@ -41,6 +41,22 @@ function criarCadastroPendenteService({repository,usuarioRepository,emailProvide
     const usuario=await repository.confirmar(gerarHashDoToken(corpo.token));
     return {email:usuario.email,mensagem:"E-mail confirmado! Agora você pode entrar com seu e-mail e senha."};
   }
-  return {cadastrar,solicitar,confirmar,buscar:repository.buscar};
+  function exigirAdmin(ator) {
+    if(ator?.papel!=='admin') throw new AppError('Operação exclusiva para administradores.',403,'ACESSO_NEGADO');
+  }
+  async function listarParaAdmin(ator,query) {
+    exigirAdmin(ator);
+    const {validarConsulta}=require('../usuarios/usuarioValidator');
+    if(Object.keys(query).some(k=>!['pagina','limite','busca'].includes(k))) throw new AppError('Filtros inválidos.',400,'FILTROS_INVALIDOS');
+    return repository.listar(validarConsulta(query));
+  }
+  async function aprovarComoAdmin(ator,parametroId,corpo) {
+    exigirAdmin(ator); exigirObjeto(corpo); validarCamposPermitidos(corpo,['confirmar','email']);
+    if(corpo.confirmar!==true) throw new AppError('Confirme a aprovação do cadastro.',400,'CONFIRMACAO_OBRIGATORIA');
+    const id=require('../usuarios/usuarioValidator').validarUsuarioId(parametroId);
+    const usuario=await repository.confirmar(null,{id,email:normalizarEmail(corpo.email),atorId:ator.id});
+    return {mensagem:'Cadastro aprovado. O aluno já pode entrar com o e-mail e a senha escolhidos no cadastro.',usuario:require('../usuarios/usuarioPublico')(usuario)};
+  }
+  return {cadastrar,solicitar,confirmar,buscar:repository.buscar,listarParaAdmin,aprovarComoAdmin};
 }
 module.exports=criarCadastroPendenteService;

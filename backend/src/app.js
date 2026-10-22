@@ -218,7 +218,7 @@ function registrarModulos(aplicacao, configuracao, logger, dependencias) {
     rateLimiters: rateLimiters
   }));
   aplicacao.use("/api/usuarios", criarUsuarioRoutes({
-    controller: criarUsuarioController(serviceUsuario,faixaEtariaService),
+    controller: criarUsuarioController(serviceUsuario,faixaEtariaService,cadastroPendenteService),
     rateLimiters,
     autenticar: autenticar,
     autorizarAdmin: autorizarAdmin

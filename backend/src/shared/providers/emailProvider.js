@@ -44,23 +44,33 @@ function criarEmailProviderSmtp(configuracao) {
     disableUrlAccess: true
   });
 
+  async function enviarMensagem(mensagem) {
+    try { return await transportador.sendMail(mensagem); }
+    catch(erro) {
+      // Classificar somente a resposta explicita do SMTP. Rejeicoes posteriores
+      // por devolucao de e-mail nao podem ser inferidas aqui.
+      if(Number(erro.responseCode)===550 && /\b5\.4\.5\b/.test(String(erro.response||''))) erro.codigo='SMTP_LIMITE_ENVIO';
+      throw erro;
+    }
+  }
+
   return {
     enviarConfirmacaoEmail: async function enviarConfirmacao(dados) {
-      await transportador.sendMail({
+      await enviarMensagem({
         from: configuracao.remetente,
         to: { address: dados.destinatario },
         subject: "Confirme seu e-mail - Plantel Listas",
         text: [
-          dados.alteracao ? "Voce solicitou a atualizacao do e-mail da sua conta." : "Confirme que voce tem acesso a este e-mail.",
-          "Abra o link abaixo e confirme na mesma conta do Plantel. O link vale por 1 hora:",
+          dados.cadastro ? "Você solicitou um cadastro no Plantel Listas, nossa biblioteca de materiais de estudo." : dados.alteracao ? "Voce solicitou a atualizacao do e-mail da sua conta." : "Confirme que voce tem acesso a este e-mail.",
+          dados.cadastro ? "Para concluir seu cadastro, abra o link de confirmação abaixo. Ele vale por 1 hora:" : "Abra o link abaixo e confirme na mesma conta do Plantel. O link vale por 1 hora:",
           dados.link,
-          "Seu e-mail atual continua valido ate a confirmacao.",
+          dados.cadastro ? "Depois da confirmação, entre usando o e-mail e a senha que escolheu no cadastro. Não responda este e-mail com sua senha." : "Seu e-mail atual continua valido ate a confirmacao.",
           "Se voce nao fez esta solicitacao, ignore esta mensagem. Nunca compartilhe este link."
-        ].join("\n")
+        ].join("\n\n")
       });
     },
     enviarRecuperacaoSenha: async function enviarRecuperacao(dados) {
-      await transportador.sendMail({
+      await enviarMensagem({
         from: configuracao.remetente,
         to: { address: dados.destinatario },
         subject: "Redefinicao de senha - Plantel Listas",
@@ -75,7 +85,7 @@ function criarEmailProviderSmtp(configuracao) {
       });
     },
     enviarSuporte: async function enviarSuporte(dados) {
-      await transportador.sendMail({
+      await enviarMensagem({
         from: configuracao.remetente,
         to: { address: dados.destinatario },
         replyTo: { address: dados.email },
@@ -93,7 +103,7 @@ function criarEmailProviderSmtp(configuracao) {
       });
     },
     enviarAlertaSeguranca: async function enviarAlerta(dados) {
-      await transportador.sendMail({ from: configuracao.remetente, to: dados.destinatario,
+      await enviarMensagem({ from: configuracao.remetente, to: dados.destinatario,
         subject: "PLANTEL SECURITY - bloqueio temporario", text: dados.texto });
     },
     verificarConexao: function verificarConexao() {
