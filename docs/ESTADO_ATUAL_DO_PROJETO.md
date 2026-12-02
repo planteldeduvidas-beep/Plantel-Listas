@@ -1,5 +1,9 @@
 # ESTADO ATUAL DO PROJETO - PLANTEL LISTAS
 
+> Atualização de 01/12/2026: este arquivo preserva registros históricos.
+> A referência do commit `113a79a` está em [REFERENCIA_TECNICA_ATUAL.md](REFERENCIA_TECNICA_ATUAL.md).
+> Ela distingue código confirmado, histórico de deploy e configurações não revalidadas.
+
 Versao da documentacao: 1.1
 Atualizado em: 03/09/2026
 

@@ -1,5 +1,9 @@
 # LEIA PRIMEIRO - PLANTEL LISTAS
 
+> Atualização de 01/12/2026: leia [REFERENCIA_TECNICA_ATUAL.md](REFERENCIA_TECNICA_ATUAL.md).
+> Ela descreve o commit `113a79a` e as divergências dos documentos históricos abaixo.
+> Os requisitos originais permanecem preservados; descrição técnica não altera regras de negócio.
+
 Versao da documentacao: 1.1
 Data-base: 26/08/2026
 Status: V1 funcionalmente congelada

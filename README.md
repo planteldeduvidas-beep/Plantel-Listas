@@ -1,5 +1,8 @@
 # Plantel Listas
 
+> Referência atual: [docs/REFERENCIA_TECNICA_ATUAL.md](docs/REFERENCIA_TECNICA_ATUAL.md).
+> Inventário do commit `113a79a`; as seções históricas abaixo não descrevem todas as evoluções.
+
 Sistema Plantel Listas com React/Vite no frontend e backend Node.js/Express em monolito modular por domínio, com MySQL.
 
 O escopo funcional da V1 e as regras de continuidade estão em [`docs/LEIA_PRIMEIRO.md`](docs/LEIA_PRIMEIRO.md). As Fases 2 e 3 implementam autenticação, usuários, categorias hierárquicas, disciplinas, concursos e permissões de professor por categoria. Materiais e Google Drive permanecem fora do escopo.
